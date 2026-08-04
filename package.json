@@ -1,0 +1,9 @@
+{
+  "name": "loaf-n-latte-order-online",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Loaf n Latte online ordering — Netlify static frontend + Toast POS Order Ingestion function",
+  "engines": {
+    "node": ">=18"
+  }
+}

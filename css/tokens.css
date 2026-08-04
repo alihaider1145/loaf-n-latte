@@ -1,0 +1,87 @@
+/* ==========================================================================
+   Loaf n Latte — Design Tokens
+   Extracted verbatim from the approved prototype (order__1_.html :root).
+   Do not hand-edit values here without a corresponding prototype update —
+   this file is the contract between design and this codebase.
+   ========================================================================== */
+
+:root{
+  /* Surfaces & ink */
+  --bg:#e7e4dd;
+  --surface:#fffdf9;
+  --surface-muted:#f2efe8;
+  --ink:#22261f;
+  --ink-soft:#4d5148;
+  --muted:#797d73;
+
+  /* Brand accent */
+  --accent:#4c6f74;
+  --accent-dark:#374f52;
+  --accent-soft:#dde6e3;
+
+  /* Structure */
+  --line:#dcd8cd;
+
+  /* Status */
+  --danger:#a8463c;
+  --danger-soft:#f3e2df;
+
+  /* Shape */
+  --radius:16px;
+  --radius-sm:10px;
+  --shadow: 0 1px 2px rgba(30,30,20,.04), 0 8px 24px rgba(30,30,20,.06);
+
+  /* Type */
+  --font-display:'Fraunces', Georgia, serif;
+  --font-body:'Inter', -apple-system, sans-serif;
+  --font-mono:'JetBrains Mono', monospace;
+}
+
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{ margin:0; padding:0; }
+
+body{
+  background:
+    radial-gradient(ellipse 900px 500px at 15% -10%, #eee9df 0%, transparent 60%),
+    var(--bg);
+  font-family:var(--font-body);
+  color:var(--ink);
+  min-height:100vh;
+}
+
+/* ---------- shared type ---------- */
+h1.page-title{
+  font-family:var(--font-display);
+  font-weight:500;
+  font-size:28px;
+  line-height:1.15;
+  letter-spacing:-.01em;
+  margin:2px 0 4px;
+}
+.eyebrow{ font-size:14px; color:var(--muted); margin-bottom:2px; }
+.section-label{
+  font-family:var(--font-display);
+  font-style:italic;
+  font-size:19px;
+  font-weight:500;
+  margin:22px 0 4px;
+  color:var(--ink);
+}
+.section-sub{ font-size:13.5px; color:var(--muted); margin-bottom:12px; }
+.meta-mono{
+  font-family:var(--font-mono);
+  font-size:11px;
+  letter-spacing:.04em;
+  color:var(--accent-dark);
+  text-transform:uppercase;
+}
+.muted{ color:var(--muted); }
+
+/* ---------- brandmark ---------- */
+.brandmark{
+  font-family:var(--font-display);
+  font-size:22px;
+  font-weight:500;
+  letter-spacing:-.01em;
+}
+.brandmark em{ font-style:italic; color:var(--accent-dark); }
