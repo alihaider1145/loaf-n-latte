@@ -1,122 +1,133 @@
-import { state } from '../state.js';
-import { LOCATIONS } from '../data.js';
-import { fmt, cartTotal, serviceCharge } from '../app.js';
-import { grandTotal } from './cart.js';
+/**
+ * POST /.netlify/functions/checkout
+ *
+ * Single collapse-point for all three fulfillment flows (pickup, delivery,
+ * dine-in). Responsibilities, and ONLY these responsibilities:
+ *   1. Exchange TOAST_CLIENT_ID/TOAST_CLIENT_SECRET for an OAuth token.
+ *   2. Map the frontend cart payload into a Toast Order Ingestion request.
+ *   3. POST to Toast's /orders/v2/orders endpoint.
+ *   4. Relay Toast's order confirmation (number, guid, status) back to the client.
+ *
+ * We do NOT: store orders, poll status, print tickets, dispatch couriers,
+ * or manage loyalty balances — Toast owns all of that once this call succeeds.
+ *
+ * Card data is never present in this payload — the client tokenizes card
+ * details client-side via Toast's hosted iframe SDK and only a payment
+ * token/reference travels in the request body.
+ */
 
-const PAYMENT_METHODS = [
-  { id: 'applepay', label: 'Apple Pay' },
-  { id: 'googlepay', label: 'Google Pay' },
-  { id: 'card', label: 'Card' }
-];
+const { TOAST_API_BASE, getToastToken } = require('./_lib/toastClient');
+const { isDemoBuild, fakeOrderNumber, delay } = require('./_lib/demo');
 
-function timePickerHtml(){
-  if (state.fulfillment === 'dinein') return '';
-  const field = state.fulfillment === 'delivery' ? 'deliveryTime' : 'pickupTime';
-  const loc = LOCATIONS[state.location];
-  const label = state.fulfillment === 'delivery'
-    ? `Deliver in ${loc.deliveryEta} min`
-    : `Ready in ~${loc.pickupEta} min`;
+/**
+ * Maps our frontend cart/order shape to a Toast Order Ingestion payload.
+ * Kept intentionally thin — Toast is the source of truth for pricing,
+ * tax, and modifiers resolution server-side; we pass through what the
+ * guest selected and let Toast validate/reconcile.
+ */
+function mapToToastOrder(body) {
+  const { restaurantGuid, fulfillment, cart, guest, fulfillmentDetails, payment } = body;
 
-  return `
-    <div class="section-label">When</div>
-    <div class="chip-row">
-      <button class="opt-chip ${state[field]==='asap'?'selected':''}" data-action="setTime" data-value="${field}:asap">ASAP · ${label}</button>
-      <button class="opt-chip ${state[field]==='schedule'?'selected':''}" data-action="setTime" data-value="${field}:schedule">Schedule</button>
-    </div>`;
+  return {
+    restaurantGuid,
+    diningOption: fulfillment === 'pickup' ? 'TAKE_OUT'
+      : fulfillment === 'delivery' ? 'DELIVERY'
+      : 'DINE_IN',
+    deliveryInfo: fulfillment === 'delivery' ? {
+      address1: fulfillmentDetails.address
+    } : undefined,
+    table: fulfillment === 'dinein' ? {
+      // Toast resolves the actual table GUID server-side from this reference;
+      // we only forward the token the guest scanned/entered.
+      reference: fulfillmentDetails.tableToken
+    } : undefined,
+    checks: [{
+      selections: cart.map(line => ({
+        itemGuid: line.itemId,
+        quantity: line.qty,
+        modifiers: line.optsText || undefined,
+        specialRequest: line.notes || undefined
+      })),
+      customer: {
+        firstName: guest.name,
+        phone: guest.phone // bundled so Toast Loyalty SMS opt-in triggers natively
+      },
+      payments: [{
+        // Client-side Toast iframe SDK produces this token — never raw card data.
+        paymentToken: payment.token,
+        tipAmount: payment.tipAmount || 0
+      }]
+    }]
+  };
 }
 
-function guestInfoHtml(){
-  return `
-    <div class="section-label">Your details</div>
-    <div class="field-group">
-      <div class="field-caption">Name</div>
-      <input id="guestName" type="text" placeholder="Full name" value="${state.name.replace(/"/g,'&quot;')}">
-    </div>
-    <div class="field-group">
-      <div class="field-caption">Mobile number</div>
-      <input id="guestPhone" type="tel" placeholder="+44 …" value="${state.phone.replace(/"/g,'&quot;')}">
-      <div class="fade-note" style="text-align:left; margin-top:6px;">Used for order updates and your Toast Loyalty stamps.</div>
-    </div>`;
-}
-
-function fulfillmentContextHtml(){
-  if (state.fulfillment === 'delivery') {
-    return `<div class="info-strip"><span>Delivering to</span><span>${state.addressText || '—'}</span></div>`;
+exports.handler = async (event) => {
+  if (event.httpMethod !== 'POST') {
+    return { statusCode: 405, body: 'Method Not Allowed' };
   }
-  if (state.fulfillment === 'pickup') {
-    return `<div class="info-strip"><span>Pickup from</span><span>${LOCATIONS[state.location]?.name || '—'}</span></div>`;
+
+  let body;
+  try {
+    body = JSON.parse(event.body);
+  } catch {
+    return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON body' }) };
   }
-  if (state.fulfillment === 'dinein') {
-    return `<div class="info-strip"><span>Table</span><span>${state.table?.table || '—'} · ${LOCATIONS[state.location]?.short || ''}</span></div>`;
+
+  // ---------- DEMO_BUILD short-circuit ----------
+  // Skips OAuth + the real /orders/v2/orders call entirely and returns a
+  // fabricated-but-realistic confirmation, so the full checkout flow can be
+  // recorded/demoed without any Toast credentials configured. Remove this
+  // block (or flip DEMO_BUILD off) before going live.
+  if (isDemoBuild()) {
+    await delay(900); // mimics real network latency so the loading state reads naturally on camera
+    return {
+      statusCode: 200,
+      body: JSON.stringify({
+        orderGuid: 'demo-' + Date.now(),
+        orderNumber: fakeOrderNumber(),
+        status: 'IN_PROGRESS',
+        demo: true
+      })
+    };
   }
-  return '';
-}
 
-function tipHtml(){
-  const field = state.fulfillment === 'delivery' ? 'courierTipPct' : 'serviceTipPct';
-  const label = state.fulfillment === 'delivery' ? 'Add a courier tip' : 'Add a tip';
-  return `
-    <div class="section-label">${label}</div>
-    <div class="chip-row">
-      ${[0, 10, 15, 20].map(pct => `
-        <button class="opt-chip ${state[field]===pct?'selected':''}" data-action="setTip" data-value="${field}:${pct}">
-          ${pct === 0 ? 'No tip' : pct + '%'}
-        </button>`).join('')}
-    </div>`;
-}
+  try {
+    const token = await getToastToken();
+    const toastOrder = mapToToastOrder(body);
 
-function paymentHtml(){
-  return `
-    <div class="section-label">Payment</div>
-    <div class="chip-row">
-      ${PAYMENT_METHODS.map(m => `
-        <button class="opt-chip ${state.payment===m.id?'selected':''}" data-action="setPayment" data-value="${m.id}">${m.label}</button>`).join('')}
-    </div>
-    ${state.payment === 'card' ? `
-      <!-- Toast's hosted card iframe mounts here on render; we never see raw card data. -->
-      <div class="toast-payment-frame" id="toastPaymentFrame"></div>
-    ` : `
-      <div class="fade-note">You'll confirm ${PAYMENT_METHODS.find(m=>m.id===state.payment).label} with your device on the next step.</div>
-    `}`;
-}
+    const orderResp = await fetch(`${TOAST_API_BASE}/orders/v2/orders`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Toast-Restaurant-External-ID': body.restaurantGuid,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(toastOrder)
+    });
 
-export function screenCheckout(){
-  const tipField = state.fulfillment === 'delivery' ? 'courierTipPct' : 'serviceTipPct';
-  const tipAmount = +(cartTotal() * (state[tipField] / 100)).toFixed(2);
-  const fee = state.fulfillment === 'delivery' ? (LOCATIONS[state.location]?.deliveryFee || 0) : 0;
-  const total = grandTotal() + tipAmount;
+    const orderData = await orderResp.json();
 
-  const canSubmit = state.name.trim() && state.phone.trim() &&
-    (state.payment !== 'card' || true) && // card readiness is verified at tokenize-time
-    !state.submitting;
+    if (!orderResp.ok) {
+      return {
+        statusCode: orderResp.status,
+        body: JSON.stringify({ error: 'Toast order rejected', detail: orderData })
+      };
+    }
 
-  return `
-    <div class="scroll">
-      <div class="back-row">
-        <button class="back-btn" data-action="go" data-value="cart">←</button>
-        <div class="eyebrow">Checkout</div>
-      </div>
-      <h1 class="page-title">Almost there</h1>
-      <div style="height:8px"></div>
-
-      ${fulfillmentContextHtml()}
-      ${guestInfoHtml()}
-      ${timePickerHtml()}
-      ${tipHtml()}
-      ${paymentHtml()}
-
-      <div style="height:12px"></div>
-      <div class="totals-row"><span>Subtotal</span><span>${fmt(cartTotal())}</span></div>
-      ${fee > 0 ? `<div class="totals-row"><span>Delivery fee</span><span>${fmt(fee)}</span></div>` : ''}
-      <div class="totals-row"><span>Service charge (10%)</span><span>${fmt(serviceCharge())}</span></div>
-      ${tipAmount > 0 ? `<div class="totals-row"><span>Tip</span><span>${fmt(tipAmount)}</span></div>` : ''}
-      <div class="totals-row total"><span>Total</span><span>${fmt(total)}</span></div>
-
-      ${state.submitError ? `<div class="banner-error">${state.submitError}</div>` : ''}
-
-      <div style="height:8px"></div>
-      <button class="btn btn-primary" data-action="placeOrder" ${canSubmit ? '' : 'disabled'}>
-        ${state.submitting ? 'Placing order…' : `Place order · ${fmt(total)}`}
-      </button>
-    </div>`;
-}
+    // Relay only what the confirmation screen needs — Toast's own guid/number
+    // is the durable identifier; we don't persist a copy of it ourselves.
+    return {
+      statusCode: 200,
+      body: JSON.stringify({
+        orderGuid: orderData.guid,
+        orderNumber: orderData.displayNumber || orderData.orderNumber,
+        status: orderData.status
+      })
+    };
+  } catch (err) {
+    return {
+      statusCode: 502,
+      body: JSON.stringify({ error: 'Toast integration failure', message: err.message })
+    };
+  }
+};

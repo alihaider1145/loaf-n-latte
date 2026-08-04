@@ -12,9 +12,20 @@
  */
 
 const { toastFetch } = require('./_lib/toastClient');
+const { isDemoBuild, delay } = require('./_lib/demo');
 
 const CACHE_TTL_MS = 15_000;
 const cache = new Map(); // restaurantGuid -> { expiry, data }
+
+// Canned response for DEMO_BUILD — deliberately marks a couple of items
+// out-of-stock / limited so a recorded demo actually shows the grey-out
+// behavior instead of a menu where everything's just always available.
+// These GUIDs match the placeholder toastGuid values in js/data.js
+// (toast-item-m1, toast-item-s2, etc).
+const DEMO_AVAILABILITY = {
+  'toast-item-m1': { status: 'OUT_OF_STOCK', quantity: 0 },   // Iced Blueberry Matcha
+  'toast-item-s2': { status: 'QUANTITY_LIMITED', quantity: 3 } // Lamb Chimichurri
+};
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') {
@@ -24,6 +35,15 @@ exports.handler = async (event) => {
   const restaurantGuid = event.queryStringParameters && event.queryStringParameters.restaurantGuid;
   if (!restaurantGuid) {
     return { statusCode: 400, body: JSON.stringify({ error: 'restaurantGuid is required' }) };
+  }
+
+  if (isDemoBuild()) {
+    await delay(300); // small delay so the poll doesn't feel suspiciously instant on camera
+    return {
+      statusCode: 200,
+      headers: { 'Cache-Control': 'no-store' },
+      body: JSON.stringify(DEMO_AVAILABILITY)
+    };
   }
 
   const cached = cache.get(restaurantGuid);

@@ -8,9 +8,36 @@
  * function.
  */
 
+import { DEMO_BUILD } from '../config.js';
+
 let toastPaymentInstance = null;
 
+/**
+ * DEMO_BUILD renders a visually convincing fake card form instead of
+ * mounting Toast's real hosted iframe (which would need a live merchant
+ * ID to render anything but an error). Styled to match the real
+ * .toast-payment-frame container so it's indistinguishable on camera.
+ */
+function mountDemoPayment(containerId){
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <input type="text" placeholder="Card number" value="4242 4242 4242 4242" readonly
+             style="font-family:var(--font-mono); font-size:13px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:var(--surface-muted); color:var(--ink-soft);">
+      <div style="display:flex; gap:10px;">
+        <input type="text" placeholder="MM/YY" value="12/29" readonly
+               style="flex:1; font-family:var(--font-mono); font-size:13px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:var(--surface-muted); color:var(--ink-soft);">
+        <input type="text" placeholder="CVC" value="123" readonly
+               style="flex:1; font-family:var(--font-mono); font-size:13px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:var(--surface-muted); color:var(--ink-soft);">
+      </div>
+      <div class="fade-note" style="text-align:left;">Secured by Toast Payments</div>
+    </div>`;
+}
+
 export function mountToastPayment(containerId){
+  if (DEMO_BUILD) { mountDemoPayment(containerId); return; }
+
   if (!window.ToastPayments) {
     // SDK script hasn't loaded yet (slow network, ad-blocker, etc).
     const el = document.getElementById(containerId);
@@ -43,6 +70,10 @@ export function unmountToastPayment(){
  * fields are invalid/incomplete — caller should surface that as a form error.
  */
 export async function tokenizeCard(){
+  if (DEMO_BUILD) {
+    await new Promise(r => setTimeout(r, 500)); // mimics real tokenization latency
+    return 'demo-token-' + Date.now();
+  }
   if (!toastPaymentInstance) throw new Error('Payment form not mounted');
   const result = await toastPaymentInstance.createToken();
   if (result.error) throw new Error(result.error.message || 'Card details invalid');

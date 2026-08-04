@@ -5,6 +5,14 @@
 [functions]
   node_bundler = "esbuild"
 
+# DEMO_BUILD: set to "true" in Site settings → Environment variables to force
+# demo mode (fake success responses, no real Toast calls) regardless of
+# whether TOAST_CLIENT_ID/SECRET are set. Leave unset once real credentials
+# are configured — the functions auto-detect missing credentials and fall
+# back to demo mode anyway, but an explicit flag is safer for recording a
+# demo against a site that *does* have keys configured.
+# See netlify/functions/_lib/demo.js and js/config.js.
+
 [[headers]]
   for = "/*"
   [headers.values]
