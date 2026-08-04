@@ -14,6 +14,13 @@
  * Card data is never present in this payload — the client tokenizes card
  * details client-side via Toast's hosted iframe SDK and only a payment
  * token/reference travels in the request body.
+ *
+ * Fraud-prevention note: every fulfillment type — including dine-in — must
+ * arrive here with a resolved payment.token. There is no code path that
+ * creates a Toast order without a payment already tokenized, and no
+ * "attach to existing check/tab" branch: each dine-in order is its own
+ * fully-paid check, closing the guessable-table-number exploit surface
+ * that an open/appendable tab would otherwise create.
  */
 
 const { TOAST_API_BASE, getToastToken } = require('./_lib/toastClient');
@@ -28,6 +35,10 @@ const { isDemoBuild, fakeOrderNumber, delay } = require('./_lib/demo');
 function mapToToastOrder(body) {
   const { restaurantGuid, fulfillment, cart, guest, fulfillmentDetails, payment } = body;
 
+  if (!payment || !payment.token) {
+    throw new Error('Missing payment token — every order (including dine-in) must be tokenized up front');
+  }
+
   return {
     restaurantGuid,
     diningOption: fulfillment === 'pickup' ? 'TAKE_OUT'
@@ -38,7 +49,9 @@ function mapToToastOrder(body) {
     } : undefined,
     table: fulfillment === 'dinein' ? {
       // Toast resolves the actual table GUID server-side from this reference;
-      // we only forward the token the guest scanned/entered.
+      // we only forward the token the guest scanned/entered. This never
+      // resolves to an already-open check — Toast creates a fresh, paid
+      // check for this order against the table.
       reference: fulfillmentDetails.tableToken
     } : undefined,
     checks: [{
@@ -79,6 +92,9 @@ exports.handler = async (event) => {
   // recorded/demoed without any Toast credentials configured. Remove this
   // block (or flip DEMO_BUILD off) before going live.
   if (isDemoBuild()) {
+    if (!body.payment || !body.payment.token) {
+      return { statusCode: 400, body: JSON.stringify({ error: 'Missing payment token' }) };
+    }
     await delay(900); // mimics real network latency so the loading state reads naturally on camera
     return {
       statusCode: 200,

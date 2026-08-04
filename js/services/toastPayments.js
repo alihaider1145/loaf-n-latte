@@ -6,6 +6,11 @@
  * that input surface entirely. All we do is mount it into a container and,
  * on submit, ask it for an opaque payment token to forward to our checkout
  * function.
+ *
+ * This same tokenize-then-forward path is used for every fulfillment type,
+ * including dine-in — there is no "pay later at the table" branch anywhere
+ * in this app; checkout always resolves a payment token before the single
+ * /checkout POST fires (see placeOrder() in app.js).
  */
 
 import { DEMO_BUILD } from '../config.js';

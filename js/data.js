@@ -1,13 +1,25 @@
 /* Loaf n Latte — static catalog & location data.
-   Ported 1:1 from the approved prototype. In production these two objects
-   should eventually be replaced by a build-time pull from Toast's Menus API
-   (out of scope for this pass — Toast remains source of truth for pricing). */
+   In production these two objects should eventually be replaced by a
+   build-time pull from Toast's Menus API (out of scope for this pass —
+   Toast remains source of truth for pricing).
+
+   MODIFIER MODEL: only drinks (`drink: true`) carry real modifiers (size,
+   milk) that change price — everything else in this catalog is a simple,
+   single-SKU item with no options, so the UI can skip the customization
+   sheet entirely and make it a one-tap add. If a food item ever needs a
+   genuine modifier (e.g. "add bacon"), give it an `addons: [{name, price}]`
+   array and the item sheet will pick that up automatically — until then,
+   omit `addons` and it stays instant-add. */
 
 export const LOCATIONS = {
   marble: {
     id: 'marble', short: 'Marble Arch', city: 'London', name: 'Marble Arch, London',
     line1: 'Marble Arch House, 44 Edgware Road', postcode: 'W2 2EH', phone: '+44 7789 215272',
     open: 7, close: 23, pickupEta: 12, deliveryFee: 2.50, deliveryEta: '25–40',
+    // Postcode prefixes this branch services for delivery auto-resolution.
+    // Real build: replace with a proper geo/postcode-district lookup or a
+    // backend distance calculation — this is a deliberately simple demo stand-in.
+    deliveryPostcodePrefixes: ['W', 'NW', 'SW', 'WC', 'EC', 'N', 'E', 'SE'],
     // Toast restaurant GUID — scopes the OAuth-authenticated menu/order/stock
     // calls to this specific location. Replace with the real value from the
     // Toast Web dashboard (Restaurant Info > Toast Web Access) at go-live.
@@ -18,6 +30,7 @@ export const LOCATIONS = {
     line1: 'Unit B, Building 67, Hooper Street', sub: 'Opposite Birmingham Treatment Centre',
     postcode: 'B18 7AP', phone: '+44 121 274 5496',
     open: 7, close: 21, pickupEta: 8, deliveryFee: 2.50, deliveryEta: '20–35',
+    deliveryPostcodePrefixes: ['B', 'DY', 'WS', 'WV'],
     toastRestaurantGuid: 'TOAST-RESTAURANT-GUID-BHAM'
   }
 };
@@ -25,10 +38,19 @@ export const LOCATIONS = {
 // Simulated signed table tokens. In production these must be HMAC-signed +
 // time-limited server-side (e.g. minted per-table by a scheduled Toast sync,
 // or issued via a lightweight Netlify function) — never raw guessable codes.
+// Client-side format is additionally constrained by TABLE_CODE_PATTERN in
+// config.js so a guest can never even submit a bare "12" / "Table 12" guess.
 export const TABLE_TOKENS = {
   'BHAM-12-K9': { location: 'bham', table: 12 },
   'MARB-05-Q2': { location: 'marble', table: 5 }
 };
+
+// Modifier price deltas for drinks — applied on top of the base (Medium /
+// Oat) price and rounded to the nearest penny before the line is pushed
+// into the cart, so combinations like Large + Almond never drift into
+// sub-penny floating point totals.
+export const SIZE_DELTA = { S: -0.30, M: 0, L: 0.50 };
+export const MILK_DELTA = { Whole: 0, Oat: 0, Almond: 0.40, Skimmed: 0 };
 
 export const MENU = {
   matcha: {
@@ -58,6 +80,8 @@ export const MENU = {
   sandwiches: {
     label: 'Sandwiches', sub: 'Specialty sandwiches, made fresh to order',
     items: [
+      // Sriracha Chicken is a simple single-SKU sandwich — no modifiers —
+      // so despite being "featured" it's a one-tap add, not a sheet.
       { id: 's1', toastGuid: 'toast-item-s1', name: 'Sriracha Chicken', price: 7.50, feature: true,
         img: 'https://images.squarespace-cdn.com/content/v1/6756c88b444cdb7cd1df19b9/7ef2750b-6d0c-44d4-bcd0-16dd7ab8d4f0/Sriracha+Chicken+Sandwich.png',
         desc: 'Spicy chicken breast, baked onion, tomato, rocket, cheddar & sriracha sauce.' },
@@ -96,3 +120,10 @@ export const MENU = {
 };
 
 export const CATS = Object.keys(MENU);
+
+/** True if this item has any real modifier surface (size/milk for drinks,
+ *  or an explicit addons list) — the only case the customization sheet
+ *  should ever open for. Everything else is a one-tap add. */
+export function hasOptions(item){
+  return !!item.drink || !!(item.addons && item.addons.length);
+}

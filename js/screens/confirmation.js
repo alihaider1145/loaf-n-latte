@@ -1,33 +1,34 @@
 import { state } from '../state.js';
+import { LOCATIONS } from '../data.js';
 
-// These step labels are cosmetic only — actual order status lives entirely
-// in Toast (kitchen display, courier dispatch, etc). We are not polling or
-// tracking anything here beyond what the confirmation response contained.
-const PICKUP_STEPS = [
-  { title: 'Order received', sub: 'Sent to the kitchen' },
-  { title: 'Preparing', sub: "We're on it" },
-  { title: 'Ready for pickup', sub: "We'll text you" }
-];
-const DELIVERY_STEPS = [
-  { title: 'Order received', sub: 'Sent to the kitchen' },
-  { title: 'Preparing', sub: "We're on it" },
-  { title: 'Courier assigned', sub: 'Dispatched via Toast Delivery' },
-  { title: 'On its way', sub: 'Track via your text updates' }
-];
-const DINEIN_STEPS = [
-  { title: 'Order received', sub: 'Sent to the kitchen' },
-  { title: 'Preparing', sub: "We're on it" },
-  { title: 'On its way to your table', sub: '' }
-];
-
-function stepsFor(){
-  if (state.fulfillment === 'delivery') return DELIVERY_STEPS;
-  if (state.fulfillment === 'dinein') return DINEIN_STEPS;
-  return PICKUP_STEPS;
+function trackerStepsFor(fulfillment){
+  if (fulfillment === 'delivery') {
+    return [
+      ['done', '✓', 'Order received', 'We\u2019ve got it'],
+      ['now', '2', 'Preparing your order', 'Freshly made'],
+      ['pending', '3', 'Out for delivery', 'Courier on the way'],
+      ['pending', '4', 'Delivered', 'Enjoy!']
+    ];
+  }
+  if (fulfillment === 'dinein') {
+    return [
+      ['done', '✓', 'Order received', 'We\u2019ve got it'],
+      ['now', '2', 'Preparing your order', 'Freshly made'],
+      ['pending', '3', 'Brought to your table', 'We\u2019ll bring it right over']
+    ];
+  }
+  // pickup
+  return [
+    ['done', '✓', 'Order received', 'We\u2019ve got it'],
+    ['now', '2', 'Preparing your order', 'Freshly made'],
+    ['pending', '3', 'Ready for pickup', 'We\u2019ll have it waiting at the counter']
+  ];
 }
 
 export function screenConfirmation(){
-  const steps = stepsFor();
+  const loc = state.location ? LOCATIONS[state.location] : null;
+  const steps = trackerStepsFor(state.fulfillment);
+
   return `
     <div class="scroll">
       <div class="confirm-wrap">
@@ -37,19 +38,18 @@ export function screenConfirmation(){
       </div>
 
       <div class="tracker">
-        ${steps.map((s, i) => `
+        ${steps.map(([status, num, title, sub]) => `
           <div class="track-step">
-            <div class="track-dot ${i < 1 ? 'done' : i === 1 ? 'now' : 'pending'}">${i < 1 ? '✓' : i + 1}</div>
+            <div class="track-dot ${status}">${status === 'done' ? '✓' : num}</div>
             <div>
-              <div class="track-title">${s.title}</div>
-              ${s.sub ? `<div class="track-sub">${s.sub}</div>` : ''}
+              <div class="track-title">${title}</div>
+              <div class="track-sub">${sub}</div>
             </div>
           </div>`).join('')}
       </div>
 
-      <div class="fade-note">Status updates come straight from Toast to your phone — this screen won't refresh live.</div>
+      ${loc ? `<div class="info-strip"><span>${loc.name}</span><span>${loc.phone}</span></div>` : ''}
 
-      <div style="height:16px"></div>
-      <button class="btn btn-ghost" data-action="newOrder">Start a new order</button>
+      <button class="btn btn-primary" data-action="newOrder">Start a new order</button>
     </div>`;
 }

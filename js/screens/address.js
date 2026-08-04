@@ -1,3 +1,8 @@
+/* Delivery address — skips the branch list entirely. The guest types their
+   address, we resolve which café services that radius (resolveDeliveryBranch
+   in app.js — a real build hands this to a backend geocode/distance call)
+   and confirm it inline before continuing. */
+
 import { state } from '../state.js';
 import { LOCATIONS } from '../data.js';
 

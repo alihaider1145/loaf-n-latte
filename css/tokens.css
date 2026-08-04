@@ -40,6 +40,8 @@
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html,body{ margin:0; padding:0; }
 
+html{ height:100%; }
+
 body{
   background:
     radial-gradient(ellipse 900px 500px at 15% -10%, #eee9df 0%, transparent 60%),
@@ -47,6 +49,22 @@ body{
   font-family:var(--font-body);
   color:var(--ink);
   min-height:100vh;
+}
+
+/* ---------- responsive app frame ----------
+   The UI is designed mobile-first (this is an ordering app meant to be used
+   on a phone). Below the breakpoint it fills the viewport edge-to-edge as
+   intended. At tablet/desktop widths we stop it from stretching into an
+   unreadable full-bleed layout and instead present it as a centered
+   "phone" frame, which is the standard, non-buggy way to preview a mobile
+   flow in a wide browser window. */
+@media (min-width:640px){
+  body{
+    display:flex;
+    justify-content:center;
+    align-items:flex-start;
+    padding:40px 20px;
+  }
 }
 
 /* ---------- shared type ---------- */

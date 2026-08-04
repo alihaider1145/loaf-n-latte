@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import { LOCATIONS } from '../data.js';
-import { fmt, cartTotal, serviceCharge } from '../app.js';
+import { fmt, cartTotal, serviceCharge, ctxBarHtml } from '../app.js';
 
 function deliveryFee(){
   return state.fulfillment === 'delivery' ? (LOCATIONS[state.location]?.deliveryFee || 0) : 0;
@@ -34,6 +34,7 @@ function lineHtml(line){
 export function screenCart(){
   if (state.cart.length === 0) {
     return `
+      ${ctxBarHtml()}
       <div class="scroll">
         <div class="back-row">
           <button class="back-btn" data-action="go" data-value="menu">←</button>
@@ -49,6 +50,7 @@ export function screenCart(){
   const svc = serviceCharge();
 
   return `
+    ${ctxBarHtml()}
     <div class="scroll">
       <div class="back-row">
         <button class="back-btn" data-action="go" data-value="menu">←</button>

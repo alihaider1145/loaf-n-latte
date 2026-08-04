@@ -1,3 +1,10 @@
+/* Branch list — pickup ONLY. Delivery resolves its branch automatically
+   from the typed address (see screens/address.js) and dine-in resolves it
+   from the scanned/entered table code (see screens/table.js), so neither
+   of those flows ever reaches this screen. There is deliberately no
+   pickup/delivery toggle here — fulfillment type was already decided on
+   landing and isn't re-asked. */
+
 import { LOCATIONS } from '../data.js';
 import { isOpen } from '../app.js';
 
@@ -6,7 +13,7 @@ export function screenLocations(){
     const open = isOpen(loc);
     return `
       <button class="loc-card" data-action="pickLocation" data-value="${loc.id}">
-        <div class="loc-photo">${loc.short.toUpperCase()}</div>
+        <div class="loc-photo"></div>
         <div class="loc-body">
           <div class="loc-badge">${loc.short.slice(0,2).toUpperCase()}</div>
           <div>

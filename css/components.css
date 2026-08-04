@@ -1,18 +1,45 @@
 /* ==========================================================================
    Loaf n Latte — Component Styles
-   Mirrors prototype selectors exactly so JS templates can be ported directly.
    ========================================================================== */
 
 /* ---------- app shell ---------- */
 .app-shell{
   min-height:100vh;
+  width:100%;
   display:flex;
   flex-direction:column;
 }
-#app{ flex:1; display:flex; flex-direction:column; min-height:100vh; }
+/* min-height:0 (not 100vh) is required here — #app is a flex child of
+   .app-shell, and without it flex items refuse to shrink below their
+   content size, which stops .scroll's overflow-y:auto from ever kicking
+   in and causes the whole page (rather than just the content area) to
+   scroll, breaking the sticky cart bar / fixed sheet positioning. */
+#app{ flex:1; display:flex; flex-direction:column; min-height:0; }
 
-.scroll{ flex:1; overflow-y:auto; padding:26px 22px 24px; }
+.scroll{ flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:26px 22px 24px; }
 .scroll::-webkit-scrollbar{ width:0; }
+
+/* Tablet/desktop: present as a centered phone frame instead of a
+   full-bleed layout stretched across the whole viewport. */
+@media (min-width:640px){
+  .app-shell{
+    max-width:440px;
+    height:calc(100vh - 80px);
+    max-height:900px;
+    min-height:560px;
+    border-radius:28px;
+    overflow:hidden;
+    border:1px solid var(--line);
+    box-shadow:0 24px 60px -12px rgba(20,20,10,.28), 0 4px 20px rgba(20,20,10,.10);
+    /* `transform` on an ancestor makes it the containing block for any
+       position:fixed descendant (the item sheet's backdrop, in this app).
+       Without this, the sheet would render fixed to the *browser window*
+       instead of the phone frame — covering the whole desktop viewport
+       with square corners breaking out of the rounded frame above it. */
+    position:relative;
+    transform:translateZ(0);
+  }
+}
 
 /* ---------- buttons ---------- */
 .btn{
@@ -80,8 +107,6 @@
 .loc-photo{
   height:110px;
   background:linear-gradient(135deg, var(--accent-soft), #efe9dc);
-  display:flex; align-items:center; justify-content:center;
-  font-family:var(--font-mono); font-size:11px; color:var(--accent-dark); letter-spacing:.06em;
 }
 .loc-body{ padding:14px 16px 16px; display:flex; gap:12px; }
 .loc-badge{
@@ -99,9 +124,14 @@
 .ctx-bar{
   background:var(--surface-muted); border-bottom:1px solid var(--line);
   padding:13px 22px; display:flex; align-items:center; justify-content:space-between;
-  font-size:13.5px; font-weight:600; cursor:pointer;
+  font-size:13.5px; font-weight:600;
 }
-.ctx-bar span.arrow{ color:var(--muted); font-weight:400; }
+.ctx-bar-label{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ctx-bar-change{
+  background:none; border:none; padding:0; cursor:pointer;
+  font-family:var(--font-body); font-weight:600; font-size:13px; color:var(--accent-dark);
+  white-space:nowrap; margin-left:10px;
+}
 
 /* ---------- tabs ---------- */
 .tabs{ display:flex; gap:8px; padding:14px 22px 6px; overflow-x:auto; }
@@ -116,20 +146,30 @@
 /* ---------- menu items ---------- */
 .feature-card{
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
-  overflow:hidden; margin-bottom:12px; cursor:pointer; width:100%; text-align:left;
+  overflow:hidden; margin-bottom:12px; width:100%; text-align:left;
 }
 .feature-photo{ height:130px; background-size:cover; background-position:center; background-color:var(--accent-soft); }
-.feature-photo.ph{ display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:11px; color:var(--accent-dark); }
+.feature-photo.ph{
+  background-image:repeating-linear-gradient(135deg, var(--accent-soft) 0, var(--accent-soft) 18px, #efe9dc 18px, #efe9dc 36px);
+}
 .feature-info{ padding:13px 15px; display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.feature-main{ background:none; border:none; padding:0; margin:0; text-align:left; cursor:pointer; flex:1; display:block; }
 .feature-name{ font-weight:700; font-size:15.5px; }
 .feature-tag{ font-family:var(--font-mono); font-size:10px; letter-spacing:.05em; color:var(--accent-dark); text-transform:uppercase; margin-top:2px; display:block; }
+.feature-price-row{ display:flex; align-items:center; gap:10px; }
 .feature-price{ font-weight:700; font-size:15px; white-space:nowrap; }
 
 .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+/* Very narrow phones (e.g. older/small-screen devices under ~360px): two
+   columns get too cramped for name + price + stepper, so drop to one. */
+@media (max-width:359px){
+  .grid2{ grid-template-columns:1fr; }
+}
 .mini-card{
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-sm);
-  padding:12px; position:relative; cursor:pointer; text-align:left;
+  padding:12px; position:relative; text-align:left;
 }
+.mini-main{ background:none; border:none; padding:0; margin:0; text-align:left; cursor:pointer; width:100%; display:block; }
 .mini-name{ font-weight:700; font-size:14px; margin-bottom:2px; line-height:1.25; }
 .mini-tag{ font-family:var(--font-mono); font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
 .mini-row{ display:flex; justify-content:space-between; align-items:center; margin-top:10px; }
@@ -142,15 +182,21 @@
 .qty-stepper button{ width:22px;height:22px;border-radius:50%; border:none; background:var(--accent); color:#fff; font-size:14px; cursor:pointer; }
 .qty-stepper span{ font-weight:700; font-size:13px; min-width:14px; text-align:center; }
 
+/* Card-opens-a-sheet affordance: previously an ::after chevron appended to
+   feature-main/mini-main, but since feature-name/feature-tag are block-level
+   elements the chevron wrapped onto its own orphaned line instead of sitting
+   next to the item name. There's already an explicit chevron button in the
+   price row for these items (see qtyControlHtml's opensSheet branch in
+   menu.js), so that alone is a clear, correctly-positioned affordance —
+   removing the redundant, broken ::after rather than trying to reflow it.
+*/
+
 /* ---------- live stock states (Toast-driven) ---------- */
 .feature-card.sold-out,
 .mini-card.sold-out{
-  cursor:not-allowed;
   filter:grayscale(65%);
   opacity:.55;
 }
-.feature-card.sold-out .feature-photo,
-.mini-card.sold-out{ position:relative; }
 .sold-out-badge{
   font-family:var(--font-mono); font-size:9.5px; letter-spacing:.06em; text-transform:uppercase;
   background:var(--danger); color:#fff; border-radius:6px; padding:3px 7px; display:inline-block;
@@ -167,16 +213,17 @@
 .cart-bar{
   position:sticky; bottom:0; background:var(--ink); color:#fff; margin:0 16px 16px; border-radius:14px;
   padding:14px 16px; display:flex; align-items:center; justify-content:space-between; cursor:pointer;
+  border:none; width:calc(100% - 32px);
 }
 .cart-bar-left{ display:flex; align-items:center; gap:10px; }
 .cart-count{ background:var(--accent); border-radius:8px; width:30px;height:30px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; }
 .cart-bar strong{ font-size:14px; }
 
 /* ---------- bottom sheet ---------- */
-.sheet-backdrop{ position:fixed; inset:0; background:rgba(20,22,18,.45); display:flex; align-items:flex-end; z-index:20; }
+.sheet-backdrop{ position:fixed; inset:0; background:rgba(20,22,18,.45); display:flex; align-items:flex-end; z-index:20; border:none; padding:0; }
 .sheet{
   background:var(--bg); width:100%; max-width:430px; margin:0 auto; border-radius:20px 20px 0 0; max-height:92vh; overflow-y:auto;
-  padding:10px 22px 22px; position:relative;
+  padding:10px 22px 22px; position:relative; text-align:left;
 }
 .sheet-handle{ width:36px;height:4px;border-radius:2px; background:var(--line); margin:6px auto 14px; }
 .opt-label{ font-family:var(--font-mono); font-size:11px; letter-spacing:.06em; color:var(--muted); text-transform:uppercase; margin:16px 0 8px; }
@@ -187,11 +234,13 @@
 }
 .opt-chip.selected{ background:var(--accent); border-color:var(--accent); color:#fff; }
 .opt-chip.addon.selected{ background:var(--accent-dark); }
+.opt-chip .delta{ font-size:11px; opacity:.75; margin-left:4px; }
 textarea, input[type=text], input[type=tel]{
   font-family:var(--font-body); font-size:14px; width:100%; border:1px solid var(--line);
   background:var(--surface); border-radius:10px; padding:12px 14px; resize:none; color:var(--ink);
 }
 textarea:focus, input:focus{ outline:2px solid var(--accent-dark); outline-offset:1px; }
+input:disabled{ opacity:.55; cursor:not-allowed; }
 
 /* ---------- cart / checkout lines ---------- */
 .info-strip{
@@ -213,6 +262,7 @@ textarea:focus, input:focus{ outline:2px solid var(--accent-dark); outline-offse
 
 .radio-row{
   display:flex; align-items:center; justify-content:space-between; padding:14px 0; border-bottom:1px solid var(--line); cursor:pointer;
+  background:none; border-left:none; border-right:none; border-top:none; width:100%; text-align:left; font-family:var(--font-body);
 }
 .radio-row:last-child{ border-bottom:none; }
 .radio-circle{ width:20px;height:20px;border-radius:50%; border:1.5px solid var(--muted); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
@@ -220,9 +270,25 @@ textarea:focus, input:focus{ outline:2px solid var(--accent-dark); outline-offse
 .radio-circle.on::after{ content:''; width:10px;height:10px;border-radius:50%; background:var(--accent-dark); }
 .field-group{ background:var(--surface-muted); border-radius:14px; padding:14px 16px; margin-bottom:14px; }
 .field-caption{ font-family:var(--font-mono); font-size:10.5px; letter-spacing:.06em; color:var(--muted); text-transform:uppercase; margin-bottom:6px; }
+.field-static{ font-size:14.5px; font-weight:600; }
 
-.chip-row{ display:flex; gap:8px; }
-.chip-row .opt-chip{ flex:1; text-align:center; }
+.chip-row{ display:flex; gap:8px; flex-wrap:wrap; }
+.chip-row .opt-chip{ flex:1; text-align:center; min-width:64px; }
+
+/* round-up-for-the-team chip (pickup / counter tipping, UK QSR pattern) */
+.roundup-chip{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  border:1px solid var(--line); background:var(--surface); border-radius:12px;
+  padding:12px 14px; cursor:pointer; width:100%; text-align:left; font-family:var(--font-body);
+}
+.roundup-chip.on{ border-color:var(--accent); background:var(--accent-soft); }
+.roundup-title{ font-weight:700; font-size:14px; }
+.roundup-sub{ font-size:12px; color:var(--muted); }
+.roundup-amount{ font-weight:700; font-size:14px; color:var(--accent-dark); }
+.toggle-pill{ width:38px;height:22px;border-radius:20px; background:var(--line); position:relative; flex-shrink:0; }
+.toggle-pill.on{ background:var(--accent); }
+.toggle-pill::after{ content:''; position:absolute; top:2px; left:2px; width:18px;height:18px; border-radius:50%; background:#fff; transition:left .15s ease; }
+.toggle-pill.on::after{ left:18px; }
 
 /* ---------- Toast payment iframe container ----------
    Toast's hosted card component mounts here. We never touch PAN data —
@@ -231,6 +297,15 @@ textarea:focus, input:focus{ outline:2px solid var(--accent-dark); outline-offse
   background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-sm);
   padding:14px; min-height:52px; margin-bottom:14px;
 }
+
+/* ---------- dine-in table code / lockout ---------- */
+.table-hint{ font-family:var(--font-mono); font-size:11px; color:var(--muted); margin-top:8px; }
+.lockout-card{
+  background:var(--danger-soft); border-radius:14px; padding:20px 18px; text-align:center;
+}
+.lockout-icon{ font-size:28px; margin-bottom:8px; }
+.lockout-title{ font-weight:700; font-size:16px; color:var(--danger); margin-bottom:6px; }
+.lockout-sub{ font-size:13.5px; color:var(--ink-soft); }
 
 /* ---------- confirmation ---------- */
 .confirm-wrap{ text-align:center; padding-top:26px; }
